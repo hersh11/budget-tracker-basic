@@ -1,6 +1,6 @@
 # Budget Buddy
 
-**Live demo: [budget-buddy-hersh.vercel.app](https://budget-buddy-hersh.vercel.app)**
+**Live demo: [budget.harshnarain.me](https://budget.harshnarain.me)**
 
 Budget Buddy is a friendly income and expense tracker that runs entirely in the browser. Log what you earn and spend by category, set a monthly budget, and see where your money goes, month by month.
 
