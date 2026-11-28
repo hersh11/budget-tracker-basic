@@ -14,6 +14,7 @@ const {
   monthKey,
   startOfMonth,
   addMonths,
+  daysInMonth,
   money,
   normalizeTransaction,
   monthTotals,
@@ -77,6 +78,35 @@ function saveTransactions() {
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
+
+// ---------- Category icons ----------
+
+// Line icons drawn on a 24px grid, one per category id in lib.js.
+const CATEGORY_ICONS = {
+  food: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2 1-3 3.5-3 7v1h3" />',
+  groceries: '<path d="M4 10h16l-1.6 9.2a2 2 0 0 1-2 1.8H7.6a2 2 0 0 1-2-1.8L4 10Z" /><path d="m8 10 3-6M16 10l-3-6M10 14v3M14 14v3" />',
+  transport: '<path d="M5 17H4a1 1 0 0 1-1-1v-3.5L5.5 7h13l2.5 5.5V16a1 1 0 0 1-1 1h-1M9 17h6M3 12.5h18" /><circle cx="7" cy="17" r="2" /><circle cx="17" cy="17" r="2" />',
+  rent: '<path d="M3 10.5 12 3l9 7.5M5 9v11h14V9" /><path d="M10 20v-6h4v6" />',
+  bills: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />',
+  shopping: '<path d="M5 8h14l-1 13H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" />',
+  health: '<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z" />',
+  fun: '<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4V7Z" /><path d="M15 7v2M15 11v2M15 15v2" />',
+  travel: '<rect x="6" y="7" width="12" height="12" rx="2" /><path d="M10 7V4h4v3M10 11v4M14 11v4M8.5 19v2M15.5 19v2" />',
+  education: '<path d="M4 19V5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14" />',
+  "other-expense": '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" /><path d="m3 7.5 9 4.5 9-4.5M12 12v9" />',
+  salary: '<rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18" />',
+  freelance: '<rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" />',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12M12 8c-1-3-3.5-4.5-5-3s1 3 5 3Zm0 0c1-3 3.5-4.5 5-3s-1 3-5 3Z" />',
+  refund: '<path d="M4 4v5h5" /><path d="M4.6 9A8 8 0 1 1 6 17.7" />',
+  interest: '<path d="M19 5 5 19" /><circle cx="7" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" />',
+  "other-income": '<circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" />',
+};
+
+const categoryIcon = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true">${CATEGORY_ICONS[id] || CATEGORY_ICONS["other-expense"]}</svg>`;
+
+// Shades of ink for the spending bar, darkest for the biggest category.
+const STACK_SHADES = [100, 74, 54, 40, 28, 20];
+const shadeFor = (index) => STACK_SHADES[Math.min(index, STACK_SHADES.length - 1)];
 
 // ---------- State ----------
 
@@ -158,6 +188,7 @@ function renderBalance() {
     : `Add your first transaction, or <button type="button" class="inline-link" data-load-sample>try it with sample data</button>`;
 
   const totals = totalsFor(state.month);
+  $("#incomeLabel").innerHTML = `Income<span class="stat-month"> in ${formatMonth.format(state.month).split(" ")[0]}</span>`;
   $("#monthIncome").textContent = money(totals.income);
   $("#monthExpense").textContent = money(totals.expense);
   $("#monthNet").textContent = money(totals.net, { sign: totals.net !== 0 });
@@ -165,28 +196,34 @@ function renderBalance() {
 }
 
 function renderBudget() {
+  const spent = totalsFor(state.month).expense;
   const status = budgetStatus({
-    spent: totalsFor(state.month).expense,
+    spent,
     budget: state.budget,
     month: state.month,
     today: new Date(),
   });
+  // Over budget, the bar stands for everything spent and marks where the
+  // budget ran out, so it shows how far over rather than just "full".
+  const scale = state.budget ? Math.max(1, spent / state.budget) : 1;
   $(".budget-card").dataset.level = status.level;
-  $("#budgetRing").style.setProperty("--value", status.ringValue);
+  $("#budgetTitle").textContent = `${formatMonth.format(state.month).split(" ")[0]} budget`;
+  $("#budgetFill").style.setProperty("--value", status.ringValue);
+  $("#budgetFill").style.setProperty("--limit", 100 / scale);
   $("#budgetPercent").textContent = status.percent === null ? "–" : `${status.percent}%`;
   $("#budgetPercentLabel").textContent = status.percent === null ? "no budget" : "spent";
+  $("#budgetLimit").textContent = state.budget ? `of ${money(state.budget)}` : "";
   $("#budgetHeadline").textContent = status.headline;
   $("#budgetDetail").textContent = status.detail;
   $("#editBudget").textContent = state.budget ? "Edit" : "Set budget";
-}
 
-const insightIcons = {
-  pace: '<path d="M4 17l6-6 4 4 6-8" /><path d="M14 7h6v6" />',
-  up: '<path d="M12 19V5M5 12l7-7 7 7" />',
-  down: '<path d="M12 5v14M5 12l7 7 7-7" />',
-  save: '<path d="M5 11a7 7 0 0 1 13-3h2v4h-2a7 7 0 0 1-3 4v3h-3v-2h-2v2H7v-3a7 7 0 0 1-2-5z" /><circle cx="15" cy="10" r="1" />',
-  top: '<path d="M3 3v18h18" /><path d="M7 14l4-4 3 3 5-6" />',
-};
+  // In the current month, mark how much of the month has gone, so the bar
+  // shows whether spending is ahead of an even pace.
+  const today = new Date();
+  const marker = $("#budgetToday");
+  marker.hidden = !state.budget || monthKey(state.month) !== monthKey(today);
+  marker.style.setProperty("--at", ((today.getDate() / daysInMonth(today)) * 100) / scale);
+}
 
 function renderInsights() {
   const items = buildInsights({
@@ -195,11 +232,10 @@ function renderInsights() {
     today: new Date(),
     budget: state.budget,
   });
-  $("#insightsTitle").textContent = `Insights for ${formatMonth.format(state.month).split(" ")[0]}`;
+  $("#insightsTitle").textContent = `Notes on ${formatMonth.format(state.month).split(" ")[0]}`;
   $("#insightList").innerHTML = items.length
     ? items.map((item, index) => `
       <li class="insight ${item.tone}" style="--i:${index}">
-        <span class="insight-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${insightIcons[item.icon]}</svg></span>
         <p>${escapeHtml(item.text)}</p>
       </li>`).join("")
     : `<li class="insight-empty">Add a few weeks of spending to see how this month compares with the last.</li>`;
@@ -210,78 +246,44 @@ function themeColors() {
   return {
     text: styles.getPropertyValue("--muted").trim(),
     grid: styles.getPropertyValue("--chart-grid").trim(),
-    surface: styles.getPropertyValue("--surface-solid").trim(),
-    income: styles.getPropertyValue("--income").trim(),
-    expense: styles.getPropertyValue("--expense").trim(),
+    income: styles.getPropertyValue("--chart-income").trim(),
+    spent: styles.getPropertyValue("--chart-spent").trim(),
     tooltip: styles.getPropertyValue("--ink").trim(),
-    tooltipText: styles.getPropertyValue("--surface-solid").trim(),
+    tooltipText: styles.getPropertyValue("--bg").trim(),
   };
 }
 
 function renderCategories() {
   const rows = spendingByCategory(state.transactions, state.month);
   const total = rows.reduce((sum, row) => sum + row.total, 0);
-  const colors = themeColors();
-  $("#donutTotal").textContent = money(total);
-  $(".category-card").classList.toggle("is-empty", !rows.length);
+  const monthName = formatMonth.format(state.month).split(" ")[0];
+  $("#categoryTotal").textContent = money(total);
+  $("#categoryTotalLabel").textContent = `spent in ${monthName}`;
 
-  const data = rows.length ? rows.map((row) => row.total) : [1];
-  const backgroundColor = rows.length ? rows.map((row) => row.color) : [colors.grid];
-  if (charts.category) {
-    charts.category.data.labels = rows.map((row) => row.label);
-    charts.category.data.datasets[0].data = data;
-    charts.category.data.datasets[0].backgroundColor = backgroundColor;
-    charts.category.data.datasets[0].borderColor = colors.surface;
-    charts.category.options.plugins.tooltip.enabled = rows.length > 0;
-    charts.category.$rows = rows;
-    charts.category.update();
-  } else {
-    charts.category = new Chart($("#categoryChart"), {
-      type: "doughnut",
-      data: {
-        labels: rows.map((row) => row.label),
-        datasets: [{ data, backgroundColor, borderColor: colors.surface, borderWidth: 3, hoverOffset: 10, borderRadius: 6 }],
-      },
-      options: {
-        cutout: "72%",
-        maintainAspectRatio: false,
-        animation: prefersReducedMotion ? false : { animateRotate: true, duration: 900, easing: "easeOutQuart" },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            enabled: rows.length > 0,
-            backgroundColor: colors.tooltip,
-            titleColor: colors.tooltipText,
-            bodyColor: colors.tooltipText,
-            padding: 10,
-            cornerRadius: 10,
-            callbacks: { label: (ctx) => ` ${money(ctx.parsed)}` },
-          },
-        },
-        onHover: (event, elements) => {
-          event.native.target.style.cursor = elements.length && charts.category.$rows.length ? "pointer" : "default";
-        },
-        onClick: (event, elements) => {
-          const row = elements.length ? charts.category.$rows[elements[0].index] : null;
-          if (row) toggleCategoryFilter(row.id);
-        },
-      },
-    });
-    charts.category.$rows = rows;
-  }
+  const stack = $("#categoryStack");
+  stack.classList.toggle("is-empty", !rows.length);
+  stack.classList.remove("has-hover");
+  stack.innerHTML = rows.map((row, index) => `
+    <span class="stack-seg${state.categoryFilter === row.id ? " is-selected" : ""}" data-category="${row.id}" title="${escapeHtml(row.label)} · ${money(row.total)}" style="flex-grow:${row.total}; --p:${shadeFor(index)}%; --i:${index}"></span>`).join("");
 
   $("#categoryLegend").innerHTML = rows.length
     ? rows.map((row, index) => `
-      <li style="--i:${index}">
-        <button type="button" class="legend-item" data-category="${row.id}" data-index="${index}" aria-pressed="${state.categoryFilter === row.id}">
-          <span class="legend-emoji" style="--c:${row.color}" aria-hidden="true">${row.emoji}</span>
+      <li>
+        <button type="button" class="legend-item" data-category="${row.id}" aria-pressed="${state.categoryFilter === row.id}">
+          <span class="legend-swatch" style="--p:${shadeFor(index)}%" aria-hidden="true"></span>
           <span class="legend-name">${escapeHtml(row.label)}</span>
           <span class="legend-amount">${money(row.total)}</span>
-          <span class="legend-bar" aria-hidden="true"><i style="--w:${(row.total / rows[0].total) * 100}%; --c:${row.color}"></i></span>
           <span class="legend-share">${Math.round((row.total / total) * 100)}%</span>
         </button>
       </li>`).join("")
-    : `<li class="legend-empty">No spending in ${formatMonth.format(state.month).split(" ")[0]} yet.</li>`;
+    : `<li class="legend-empty">No spending in ${monthName} yet.</li>`;
+}
+
+// Hovering a category row picks out its slice of the spending bar.
+function highlightSlice(id) {
+  const stack = $("#categoryStack");
+  stack.classList.toggle("has-hover", Boolean(id));
+  stack.querySelectorAll(".stack-seg").forEach((segment) => segment.classList.toggle("is-hover", segment.dataset.category === id));
 }
 
 function renderTrend() {
@@ -290,8 +292,8 @@ function renderTrend() {
   const colors = themeColors();
   const alpha = (hex, value) => `${hex}${Math.round(value * 255).toString(16).padStart(2, "0")}`;
   const selected = months.length - 1;
-  const incomeColors = months.map((_, i) => (i === selected ? colors.income : alpha(colors.income, 0.45)));
-  const expenseColors = months.map((_, i) => (i === selected ? colors.expense : alpha(colors.expense, 0.45)));
+  const incomeColors = months.map((_, i) => (i === selected ? colors.income : alpha(colors.income, 0.32)));
+  const expenseColors = months.map((_, i) => (i === selected ? colors.spent : alpha(colors.spent, 0.32)));
   const labels = months.map((month) => formatShortMonth.format(month));
 
   if (charts.trend) {
@@ -310,32 +312,50 @@ function renderTrend() {
     data: {
       labels,
       datasets: [
-        { label: "Income", data: totals.map((t) => t.income), backgroundColor: incomeColors, borderRadius: 8, borderSkipped: false, maxBarThickness: 26 },
-        { label: "Spent", data: totals.map((t) => t.expense), backgroundColor: expenseColors, borderRadius: 8, borderSkipped: false, maxBarThickness: 26 },
+        { label: "Income", data: totals.map((t) => t.income), backgroundColor: incomeColors, borderRadius: 2, borderSkipped: "bottom", maxBarThickness: 22, categoryPercentage: 0.6, barPercentage: 0.9 },
+        { label: "Spent", data: totals.map((t) => t.expense), backgroundColor: expenseColors, borderRadius: 2, borderSkipped: "bottom", maxBarThickness: 22, categoryPercentage: 0.6, barPercentage: 0.9 },
       ],
     },
     options: {
       maintainAspectRatio: false,
-      animation: prefersReducedMotion ? false : { duration: 800, easing: "easeOutQuart" },
+      animation: prefersReducedMotion ? false : { duration: 600, easing: "easeOutQuart" },
       interaction: { mode: "index", intersect: false },
       scales: {
-        x: { grid: { display: false }, ticks: { color: colors.text, font: { weight: 600 } }, border: { display: false } },
+        x: { grid: { display: false }, ticks: { color: colors.text, font: { size: 13 } }, border: { color: colors.grid } },
         y: {
           beginAtZero: true,
           suggestedMax: 1000,
           grid: { color: colors.grid },
           border: { display: false },
-          ticks: { color: colors.text, maxTicksLimit: 5, callback: (value) => (value >= 1000 ? `₹${Math.round(value / 1000)}k` : `₹${value}`) },
+          ticks: { color: colors.text, maxTicksLimit: 5, font: { size: 12 }, callback: (value) => (value >= 1000 ? `₹${Math.round(value / 1000)}k` : `₹${value}`) },
         },
       },
       plugins: {
-        legend: { position: "bottom", labels: { color: colors.text, usePointStyle: true, pointStyle: "rectRounded", boxWidth: 10, padding: 16 } },
+        legend: {
+          position: "top",
+          align: "end",
+          labels: {
+            color: colors.text,
+            usePointStyle: true,
+            pointStyle: "rect",
+            boxWidth: 8,
+            boxHeight: 8,
+            padding: 14,
+            font: { size: 13 },
+            // Key each series by the selected month's (full-strength) colour.
+            generateLabels: (chart) => Chart.defaults.plugins.legend.labels.generateLabels(chart).map((label) => {
+              const fill = chart.data.datasets[label.datasetIndex].backgroundColor.at(-1);
+              return { ...label, fillStyle: fill, strokeStyle: fill };
+            }),
+          },
+        },
         tooltip: {
           backgroundColor: colors.tooltip,
           titleColor: colors.tooltipText,
           bodyColor: colors.tooltipText,
           padding: 10,
-          cornerRadius: 10,
+          cornerRadius: 6,
+          boxPadding: 4,
           callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${money(ctx.parsed.y)}` },
         },
       },
@@ -360,10 +380,8 @@ function retheme() {
     scales.y.ticks.color = colors.text;
     scales.y.grid.color = colors.grid;
     plugins.legend.labels.color = colors.text;
+    scales.x.border.color = colors.grid;
     Object.assign(plugins.tooltip, { backgroundColor: colors.tooltip, titleColor: colors.tooltipText, bodyColor: colors.tooltipText });
-  }
-  if (charts.category) {
-    Object.assign(charts.category.options.plugins.tooltip, { backgroundColor: colors.tooltip, titleColor: colors.tooltipText, bodyColor: colors.tooltipText });
   }
   renderCategories();
   renderTrend();
@@ -395,16 +413,7 @@ function emptyState() {
   if (!state.transactions.length) {
     return `
       <div class="empty">
-        <svg class="empty-art" viewBox="0 0 160 120" aria-hidden="true">
-          <ellipse cx="80" cy="108" rx="52" ry="7" class="empty-shadow" />
-          <rect x="30" y="34" width="100" height="66" rx="16" class="empty-wallet" />
-          <path d="M30 52c0-10 8-18 18-18h64l-8-14H50c-11 0-20 9-20 20z" class="empty-flap" />
-          <rect x="94" y="56" width="36" height="22" rx="11" class="empty-clasp" />
-          <circle cx="108" cy="67" r="4" class="empty-dot" />
-          <circle class="empty-coin" cx="62" cy="22" r="9" />
-          <text x="62" y="26" class="empty-rupee">₹</text>
-        </svg>
-        <h3>Your wallet is waiting</h3>
+        <h3>Nothing here yet</h3>
         <p>Add what you earn and spend, and Budget Buddy shows where your money goes.</p>
         <div class="empty-actions">
           <button type="button" class="btn btn-primary" data-open-sheet>Add a transaction</button>
@@ -426,7 +435,7 @@ function renderList() {
 
   const category = state.categoryFilter ? categoryById.get(state.categoryFilter) : null;
   $("#activeFilter").innerHTML = category
-    ? `<button type="button" class="chip" id="clearCategory" aria-label="Stop filtering by ${escapeHtml(category.label)}">${category.emoji} ${escapeHtml(category.label)} <span aria-hidden="true">×</span></button>`
+    ? `<button type="button" class="chip" id="clearCategory" aria-label="Stop filtering by ${escapeHtml(category.label)}">${categoryIcon(category.id)} ${escapeHtml(category.label)} <span class="chip-x" aria-hidden="true">×</span></button>`
     : "";
 
   if (!rows.length) {
@@ -456,7 +465,7 @@ function renderList() {
             return `
               <li class="${classes}" data-id="${escapeHtml(transaction.id)}" style="--i:${Math.min(index++, 12)}">
                 <button type="button" class="tx-open" data-edit="${escapeHtml(transaction.id)}" aria-label="Edit ${escapeHtml(transaction.text)}, ${amount}${transaction.sample ? ", sample" : ""}">
-                  <span class="tx-icon" style="--c:${item.color}" aria-hidden="true">${item.emoji}</span>
+                  <span class="tx-icon" aria-hidden="true">${categoryIcon(item.id)}</span>
                   <span class="tx-main">
                     <strong>${escapeHtml(transaction.text)}</strong>
                     <span>${escapeHtml(item.label)}${transaction.sample ? ' <span class="sample-tag">Sample</span>' : ""}</span>
@@ -584,10 +593,7 @@ function loadSampleData({ quiet = false } = {}) {
   saveTransactions();
   state.month = startOfMonth(new Date());
   renderAll();
-  if (!quiet) {
-    burstFrom($(".balance-card"));
-    showToast("Sample data loaded. You can clear it any time from the banner at the top.");
-  }
+  if (!quiet) showToast("Sample data loaded. You can clear it any time from the note at the top.");
 }
 
 // Removes only the sample entries (and the budget they set), with undo.
@@ -686,32 +692,6 @@ function showToast(message, { action, onAction, duration = 5000 } = {}) {
   timer = setTimeout(dismiss, duration);
 }
 
-// Confetti-style burst of coloured coins from the middle of an element.
-function burstFrom(element) {
-  if (prefersReducedMotion || !element) return;
-  const rect = element.getBoundingClientRect();
-  const x = rect.left + rect.width / 2;
-  const y = rect.top + rect.height / 2;
-  const colors = ["#f97316", "#facc15", "#ec4899", "#22c55e", "#a855f7"];
-  for (let i = 0; i < 26; i += 1) {
-    const particle = document.createElement("span");
-    particle.className = "particle";
-    particle.style.left = `${x}px`;
-    particle.style.top = `${y}px`;
-    particle.style.background = colors[i % colors.length];
-    document.body.append(particle);
-    const angle = (Math.PI * 2 * i) / 26 + Math.random() * 0.4;
-    const distance = 70 + Math.random() * 110;
-    particle.animate(
-      [
-        { transform: "translate(-50%, -50%) scale(1) rotate(0)", opacity: 1 },
-        { transform: `translate(calc(-50% + ${Math.cos(angle) * distance}px), calc(-50% + ${Math.sin(angle) * distance + 40}px)) scale(0.3) rotate(${Math.random() * 540}deg)`, opacity: 0 },
-      ],
-      { duration: 800 + Math.random() * 500, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
-    ).onfinish = () => particle.remove();
-  }
-}
-
 // Sliding highlight behind the checked option of a segmented control.
 function syncSegmented(group) {
   if (!group) return;
@@ -735,9 +715,9 @@ function renderCategoryGrid(selectedId) {
   const type = currentType();
   const selected = selectedId && CATEGORIES[type].some((item) => item.id === selectedId) ? selectedId : CATEGORIES[type][0].id;
   $("#categoryGrid").innerHTML = CATEGORIES[type].map((item, index) => `
-    <label class="category-option" style="--c:${item.color}; --i:${index}">
+    <label class="category-option">
       <input type="radio" name="category" value="${item.id}" ${item.id === selected ? "checked" : ""} />
-      <span class="category-emoji" aria-hidden="true">${item.emoji}</span>
+      ${categoryIcon(item.id)}
       <span class="category-name">${escapeHtml(item.label)}</span>
     </label>`).join("");
   sheet.dataset.type = type;
@@ -832,7 +812,6 @@ form.addEventListener("submit", (event) => {
   }
 
   addTransaction({ id: createId(), ...fields, sample: false });
-  if (type === "income") burstFrom($(".balance-card"));
   showToast(`${type === "income" ? "Added" : "Logged"} ${money(rounded)} · ${categoryById.get(category).label}`);
 });
 
@@ -894,7 +873,7 @@ budgetForm.addEventListener("keydown", (event) => {
 function syncThemeButton() {
   const dark = document.documentElement.dataset.theme === "dark";
   $("#themeToggle").setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#16111c" : "#fff7ef";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#131311" : "#f4f1ea";
 }
 
 function toggleTheme(event) {
@@ -937,24 +916,19 @@ document.addEventListener("click", (event) => {
   else if (target.closest("[data-edit]")) {
     const transaction = state.transactions.find((item) => item.id === target.closest("[data-edit]").dataset.edit);
     if (transaction) openSheet(transaction);
-  } else if (target.closest(".legend-item")) toggleCategoryFilter(target.closest(".legend-item").dataset.category);
+  } else if (target.closest(".legend-item, .stack-seg")) toggleCategoryFilter(target.closest(".legend-item, .stack-seg").dataset.category);
 });
 
 $("#categoryLegend").addEventListener("pointerover", (event) => {
   const item = event.target.closest(".legend-item");
-  if (!item || !charts.category) return;
-  const index = Number(item.dataset.index);
-  charts.category.setActiveElements([{ datasetIndex: 0, index }]);
-  charts.category.tooltip.setActiveElements([{ datasetIndex: 0, index }], { x: 0, y: 0 });
-  charts.category.update();
+  if (item) highlightSlice(item.dataset.category);
 });
-
-$("#categoryLegend").addEventListener("pointerleave", () => {
-  if (!charts.category) return;
-  charts.category.setActiveElements([]);
-  charts.category.tooltip.setActiveElements([], { x: 0, y: 0 });
-  charts.category.update();
+$("#categoryLegend").addEventListener("pointerleave", () => highlightSlice(""));
+$("#categoryLegend").addEventListener("focusin", (event) => {
+  const item = event.target.closest(".legend-item");
+  if (item) highlightSlice(item.dataset.category);
 });
+$("#categoryLegend").addEventListener("focusout", () => highlightSlice(""));
 
 $("#prevMonth").addEventListener("click", () => changeMonth(addMonths(state.month, -1), -1));
 $("#nextMonth").addEventListener("click", () => changeMonth(addMonths(state.month, 1), 1));

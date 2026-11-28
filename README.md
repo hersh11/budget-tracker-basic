@@ -9,12 +9,12 @@ It's plain HTML, CSS and JavaScript with Chart.js for the charts. There's no fra
 ## Features
 
 - **Balance that rolls.** The total balance animates digit by digit, like an odometer, whenever it changes. Underneath are this month's income, spending and savings.
-- **Monthly budget.** Set a budget once and a ring shows how much of it you've used, turning amber at 75% and red when you go over, with what's left per day for the rest of the month.
+- **Monthly budget.** Set a budget once and a bar shows how much of it you've used, turning amber at 75% and red when you go over, with what's left per day for the rest of the month. In the current month a marker shows how much of the month has gone, so you can see at a glance whether spending is ahead of an even pace.
 - **Spending insights.** Up to three plain-language notes about the month you're viewing, such as "You spent 40% more on Food & dining than by this point last month", where the month is heading against your budget (rent and bills counted once, everyday spending projected from the daily rate), how much of your income you've kept, and your biggest everyday expense. In the current month, comparisons only count last month's spending up to the same day, so a half-finished month isn't compared with a whole one.
-- **Where it went.** A donut chart and ranked list of this month's spending by category. Click a category to filter the transaction list by it.
+- **Where it went.** One bar split by category, darkest for the biggest, above a ranked list of this month's spending. Click a category to filter the transaction list by it.
 - **Last six months.** Income against spending for the six months up to the one you're viewing. Click a month to jump to it.
 - **Transactions.** Grouped by day with daily totals, searchable, and filterable by income or expense. Click one to edit its amount, category, note or date, or delete it. Delete has an undo.
-- **Quick add.** A sheet with an expense/income toggle, a big amount field, emoji categories, an optional note and the date. Adding income sets off a small confetti burst.
+- **Quick add.** A sheet with an expense/income toggle, a big amount field, categories with line icons, an optional note and the date. The new entry is highlighted in the list.
 - **Months.** Step through months with the arrows (or Shift + ← / →). Click the month name to come back to today.
 - **Sample data.** A first visit opens with four months of example transactions and a sample budget, so there's something to look at straight away. A banner says it's sample data, each sample entry is tagged "Sample", and "Clear sample data" removes only the samples (with undo), keeping anything you added. Editing a sample entry makes it yours.
 - **Light and dark mode.** Follows your system setting, remembers your choice, and switches with a circular reveal.

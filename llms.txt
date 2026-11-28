@@ -6,7 +6,7 @@ Budget Buddy is a portfolio project by Harsh Narain, written in plain HTML, CSS 
 
 ## Page
 
-- [Tracker](./): Balance, this month's income and spending, a monthly budget ring, spending insights compared with the previous month, spending by category, a six-month trend, and the transaction list with search, filters, editing, delete and undo. Transactions are added and edited in a sheet with emoji categories.
+- [Tracker](./): Balance, this month's income and spending, a monthly budget bar with a pace marker, spending insights compared with the previous month, spending by category, a six-month trend, and the transaction list with search, filters, editing, delete and undo. Transactions are added and edited in a sheet with icon categories.
 
 ## Source
 
